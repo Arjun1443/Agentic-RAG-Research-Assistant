@@ -4,6 +4,7 @@ from src.agents.research_agent import run_research_agent
 from src.agents.analysis_agent import run_analysis_agent
 from src.agents.critic_agent import run_critic_agent
 from src.agents.synthesis_agent import run_synthesis_agent
+from src.agents.query_rewriter import rewrite_followup_query
 
 
 DEFAULT_TOP_K = 3
@@ -119,12 +120,18 @@ def run_supervisor(question, source=None, on_event=None, mode="simple", conversa
     # ========================================================
 
     conversation = (conversation or [])[-4:]
-    history_text = "\n\n".join(f"Previous question: {turn['question'][:1000]}\nPrevious answer: {turn['answer'][:2000]}" for turn in conversation)
+    history_text = "\n\n".join(
+        f"Previous question: {turn['question'][:1000]}\nPrevious answer: {turn['answer'][:2000]}"
+        for turn in conversation
+    )
     context_question = question
-    retrieval_question = question
+    retrieval_question = rewrite_followup_query(question, conversation)
     if history_text:
-        context_question = f"Conversation context (not source evidence; resolve follow-up references using this):\n{history_text}\n\nCurrent question: {question}\nGround factual claims in the supplied paper evidence."
-        retrieval_question = conversation[-1]['question'][:1200] + "\nFollow-up: " + question
+        context_question = (
+            "Conversation context (not source evidence; resolve follow-up references using this):\n"
+            f"{history_text}\n\nCurrent question: {question}\n"
+            "Ground factual claims in the supplied paper evidence."
+        )
     plan = create_supervisor_plan(question)
     emit = on_event or (lambda event, data=None: None)
     emit("plan", plan)
@@ -328,6 +335,30 @@ IMPORTANT:
         )
 
         # Loop back to Critic.
+
+    # Fail closed: only an explicit critic PASS may reach synthesis.
+    if critic_result.get("status") != "PASS":
+        final_answer = (
+            "A verified answer could not be produced because evidence verification "
+            f"did not pass (status: {critic_result.get('status', 'UNKNOWN')}). "
+            "Review the retrieved passages and critic feedback, then retry."
+        )
+        sources = list(dict.fromkeys(
+            (item.get("source", "Unknown"), item.get("page", "Unknown"))
+            for item in research_results
+        ))
+        return {
+            "plan": plan, "research": research_results, "analysis": analysis,
+            "critique": critic_result, "answer": final_answer, "sources": sources,
+            "revision_rounds": revision_round,
+            "search_scope": source if source else "All Documents",
+            "evaluation": {
+                "retrieved_chunks": len(research_results),
+                "unique_sources": len(sources),
+                "critic_passed": False,
+                "verification_complete": critic_result.get("verification_complete", False),
+            },
+        }
 
     # ========================================================
     # 5. SYNTHESIS

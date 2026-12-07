@@ -622,17 +622,9 @@ async def research_stream(
 
 @app.post("/api/evaluate")
 async def evaluate(payload: dict) -> dict:
+    from src.evaluation import evaluate_rag_result
     result = payload.get("result") or {}
-    answer = str(result.get("answer", ""))
-    sources = result.get("sources", [])
-    cited = sum(1 for source, _ in sources if source in answer)
-    return {
-        "citation_coverage": round(cited / max(1, len(sources)), 3),
-        "retrieval_count": len(result.get("research", [])),
-        "unique_sources": len({source for source, _ in sources}),
-        "critic_passed": result.get("critique", {}).get("status") == "PASS",
-        "answer_length": len(answer),
-    }
+    return evaluate_rag_result(result, relevant_chunk_ids=payload.get("relevant_chunk_ids"))
 
 
 @app.get("/api/reports/{chat_id}")

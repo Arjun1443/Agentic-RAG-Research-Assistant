@@ -95,6 +95,10 @@ def add_pdf_to_vector_database(
                 "document_hash": document_hash,
                 "text_hash": text_hash,
                 "semantic_signature": signature,
+                "chunk_index": int(chunk.get("chunk_index", index)),
+                "section": str(chunk.get("section", ""))[:200],
+                "start_char": int(chunk.get("start_char", 0)),
+                "end_char": int(chunk.get("end_char", len(chunk["text"]))),
             }
         )
 
