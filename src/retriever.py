@@ -1,4 +1,5 @@
 from src.request_scope import data_dir, documents_dir
+from src.hybrid_retrieval import hybrid_search
 import os
 from pathlib import Path
 
@@ -320,41 +321,10 @@ def _search_all_documents(
 # SEARCH DOCUMENTS
 # ============================================================
 
-def search_documents(
-    query,
-    top_k=5,
-    source=None
-):
-    """
-    Search the vector database.
-
-    If source is provided:
-        search only that specific document.
-
-    If source is None:
-        perform balanced retrieval across all indexed
-        documents so that cross-document questions have
-        evidence from multiple papers.
-    """
-
+def search_documents(query, top_k=5, source=None):
+    """Search using independent dense and BM25 retrieval fused with RRF."""
     collection = get_collection()
-
-
-    if source:
-
-        return _search_single_document(
-            collection=collection,
-            query=query,
-            top_k=top_k,
-            source=source
-        )
-
-
-    return _search_all_documents(
-        collection=collection,
-        query=query,
-        top_k=top_k
-    )
+    return hybrid_search(collection, query, top_k=top_k, source=source)
 
 
 # ============================================================
